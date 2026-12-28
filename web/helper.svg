@@ -1,0 +1,32 @@
+<svg viewBox="0 0 330 164" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="shell" x1=".35" y1=".15" x2=".65" y2="1"><stop stop-color="#fff"/><stop offset=".51" stop-color="#f6f8ff"/><stop offset=".86" stop-color="#dcdfff"/><stop offset="1" stop-color="#b2b5f6"/></linearGradient>
+<linearGradient id="band" x1="0" y1=".13" x2=".9" y2=".85"><stop stop-color="#b9abff"/><stop offset=".47" stop-color="#7968f8"/><stop offset="1" stop-color="#5141cf"/></linearGradient>
+<linearGradient id="visor" x1=".3" y1="0" x2=".65" y2="1"><stop stop-color="#514895"/><stop offset=".64" stop-color="#272450"/><stop offset="1" stop-color="#373372"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#ffeeb2"/><stop offset="1" stop-color="#ffb33d"/></linearGradient>
+<radialGradient id="haze"><stop stop-color="#c6bcff" stop-opacity=".72"/><stop offset="1" stop-color="#ded9ff" stop-opacity="0"/></radialGradient>
+<path id="star" d="M0 -16Q2 -2 14 0Q2 2 0 16Q-2 2 -14 0Q-2 -2 0 -16"/>
+</defs>
+<ellipse cx="165" cy="91" rx="151" ry="77" fill="url(#haze)"/>
+<ellipse cx="165" cy="149" rx="65" ry="10" fill="url(#haze)"/>
+<g transform="rotate(-7 169 79)">
+<ellipse cx="165" cy="82" rx="120" ry="38" fill="none" stroke="#fff" stroke-width="2.5" transform="rotate(-11 165 82)"/>
+<path d="M168 39q-1-13 13-18" stroke="#8575f0" stroke-width="5" fill="none"/>
+<circle cx="183" cy="20" r="8" fill="url(#band)"/><circle cx="181" cy="17" r="3" fill="#fff" opacity=".7"/>
+<path d="M134 98Q116 92 108 109Q101 127 118 121L141 110M196 98Q214 98 227 81Q237 68 241 84Q242 104 208 116" fill="url(#shell)" stroke="#cbc9ff"/>
+<path d="M133 102C133 151 187 163 200 104Z" fill="url(#shell)" stroke="#cbcbf6"/>
+<ellipse cx="167" cy="107" rx="31" ry="10" fill="url(#band)"/>
+<use href="#star" transform="translate(165 126) scale(.49)" fill="#8972f4"/>
+<rect x="101" y="62" width="131" height="31" rx="14" fill="url(#band)"/>
+<path d="M109 77C109 11 221 12 221 77Q221 109 165 109Q109 109 109 77Z" fill="url(#shell)" stroke="#c6c6fa"/>
+<rect x="215" y="65" width="13" height="27" rx="7" fill="url(#band)"/>
+<rect x="118" y="50" width="87" height="48" rx="23" fill="url(#visor)" stroke="#c6c6fa" stroke-width="2"/>
+<path d="M128 66Q134 54 163 56" fill="none" stroke="#928bd4" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+<path d="M142 69v9m37-9v9" stroke="#a4eeff" stroke-width="7" stroke-linecap="round"/>
+<path d="M155 80q5 6 10 0" stroke="#d6edff" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+<g fill="#ffacdc" opacity=".85"><ellipse cx="134" cy="82" rx="5" ry="2.5"/><ellipse cx="188" cy="82" rx="5" ry="2.5"/></g>
+</g>
+<use href="#star" transform="translate(84 54) scale(1.1)" fill="url(#gold)"/><use href="#star" transform="translate(238 29) scale(.8)" fill="url(#band)"/>
+<use href="#star" transform="translate(256 113) scale(.68)" fill="url(#gold)"/>
+<circle cx="70" cy="105" r="5" fill="#a497ff"/><circle cx="267" cy="58" r="4" fill="#c4b8ff"/><circle cx="112" cy="24" r="3" fill="#b8a3ff"/>
+</svg>

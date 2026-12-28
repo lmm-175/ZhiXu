@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知序 · 课程学习计划</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/main.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/logo.svg" alt="">知序</div>
+  <button id="term" data-act="term" aria-label="切换课表">切换课表</button>
+  <nav>
+    <button data-act="import"><i data-icon="upload"></i>导入课表</button>
+    <button data-act="export"><i data-icon="download"></i>导出课表</button>
+    <button data-act="trials" class="tint"><i data-icon="chart"></i>效果评估</button>
+  </nav>
+</header>
+<main>
+  <section id="schedule" class="panel">
+    <div id="calHead"></div>
+    <div id="viewport"><div id="grid"></div></div>
+    <div id="status"></div>
+  </section>
+  <aside class="panel" id="chat">
+    <div class="sidehead">
+      <h2><i data-icon="spark"></i>学习助手</h2>
+      <button class="icon" title="开启新对话" aria-label="开启新对话" data-act="fresh"><i data-icon="new"></i></button>
+      <button class="icon" title="收起助手" aria-label="收起助手" data-act="fold"><i data-icon="fold"></i></button>
+    </div>
+    <div id="thread" aria-live="polite"></div>
+    <div class="composer">
+      <div class="composeTools">
+        <button data-act="prefs"><i data-icon="tune"></i>学习偏好</button>
+        <button data-act="model" title="查看模型配置" id="model">DeepSeek Flash</button>
+      </div>
+      <div class="box">
+        <textarea id="input" rows="2" maxlength="1200" aria-label="输入对话" placeholder="告诉我你的学习计划或想做的调整…"></textarea>
+        <div class="row"><small>Enter 发送，Shift + Enter 换行</small><button id="send" class="primary icon" data-act="send" aria-label="发送"><i data-icon="up"></i></button></div>
+      </div>
+    </div>
+  </aside>
+  <button id="expand" class="primary" data-act="fold"><i data-icon="spark"></i>学习助手</button>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>
