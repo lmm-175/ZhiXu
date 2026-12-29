@@ -40,8 +40,26 @@ export function initUI(){
   document.querySelectorAll('[data-icon]').forEach(e=>e.outerHTML=icon(e.dataset.icon))
 }
 
+export function calendarGrid(week,periods,events,readOnly=false){
+  const days=Array.from({length:7},(_,i)=>plus(week,i))
+  return calendarBody(periods,days,events,readOnly?null:today(),readOnly)
+}
+
+// 历史对照中的原日程和新安排可以重叠。仅对有重叠的日期分栏，保留各自跨越的节次。
+function dayColumns(date,events,readOnly){
+  const rows=events.filter(e=>e.date===date).sort((a,b)=>a.start-b.start||Number(!a.mark?.before)-Number(!b.mark?.before))
+  if(!readOnly)return [rows]
+  const columns=[[]]
+  for(const e of rows){
+    const free=columns.find(col=>!col.length||col.at(-1).end<=e.start)
+    if(free)free.push(e)
+    else columns.push([e])
+  }
+  return columns
+}
+
 // 一个活动只生成一张卡片。节次决定网格行，跨节次只延长卡片，不复制内容。
-export function calendarBody(periods,days,events,currentDay){
+export function calendarBody(periods,days,events,currentDay,readOnly=false){
   const slots=periods.map(([a,b],i)=>({a,b,i}))
   // 课间或节次外开始的活动，为其开始时间补一行。相同课间在整周只补一次。
   for(const e of events){
@@ -51,7 +69,14 @@ export function calendarBody(periods,days,events,currentDay){
     slots.push({a,b,i:-1})
   }
   slots.sort((x,y)=>x.a-y.a)
-  const columns=days.map(d=>events.filter(e=>e.date===d).sort((x,y)=>x.start-y.start))
+  const byDay=days.map(d=>dayColumns(d,events,readOnly))
+  const columns=byDay.flat()
+  const layout=readOnly?` style="--columns:${columns.length}"`:''
+  const header=`<div class="gridline days"${layout}><div class="corner">时间</div>${days.map((d,i)=>{
+    const month=d.slice(5,7)
+    const span=byDay[i].length>1?` style="grid-column:span ${byDay[i].length}"`:''
+    return `<div class="day ${currentDay===d?'now':''}" title="${d}"${span}><span>周${'一二三四五六日'[i]}${month!==days[0].slice(5,7)?' · '+Number(month)+'月':''}</span><strong>${d.slice(8)}</strong></div>`
+  }).join('')}</div>`
   const cards=new Map()
   const cells=[]
   let row=1
@@ -61,11 +86,13 @@ export function calendarBody(periods,days,events,currentDay){
     // 同一节里上一段结束、下一段开始时，给两段分配不同的子行。
     const count=Math.max(1,...groups.map(g=>g.length))
     const lines=`${row} / ${row+count}`
-    cells.push(`<button data-act="slots" data-index="${i}" class="hours slot" style="grid-column:1;grid-row:${lines}" title="编辑时间段"><b>${i<0?'课外':'第 '+(i+1)+' 节'}</b><small>${hm(a)}<span> – </span>${hm(b)}</small></button>`)
+    const hours=`<b>${i<0?'课外':'第 '+(i+1)+' 节'}</b><small>${hm(a)}<span> – </span>${hm(b)}</small>`
+    const attrs=`class="hours slot" style="grid-column:1;grid-row:${lines}"`
+    cells.push(readOnly?`<div ${attrs}>${hours}</div>`:`<button data-act="slots" data-index="${i}" ${attrs} title="编辑时间段">${hours}</button>`)
     groups.forEach((group,j)=>{
-      const d=days[j],col=j+2
-      const empty=group.length?'':btn('add',icon('plus',16),'empty',`data-day="${d}" data-start="${a}" data-end="${b}" aria-label="${d} ${hm(a)} 添加日程"`)
-      cells.push(`<div class="cell ${d===currentDay?'now':''}" style="grid-column:${col};grid-row:${lines}">${empty}</div>`)
+      const d=readOnly?null:days[j],col=j+2
+      const empty=readOnly||group.length?'':btn('add',icon('plus',16),'empty',`data-day="${d}" data-start="${a}" data-end="${b}" aria-label="${d} ${hm(a)} 添加日程"`)
+      cells.push(`<div class="cell ${d&&d===currentDay?'now':''}" style="grid-column:${col};grid-row:${lines}">${empty}</div>`)
       const line=k=>row+Math.floor(k*count/group.length)
       group.forEach((e,k)=>{
         const span=cards.get(e)??{col,from:line(k)}
@@ -75,16 +102,21 @@ export function calendarBody(periods,days,events,currentDay){
     })
     row+=count
   }
-  const buttons=Array.from(cards,([e,span])=>card(e,span))
-  return `<div class="gridline weekBody">${cells.join('')}${buttons.join('')}</div>`
+  const buttons=Array.from(cards,([e,span])=>card(e,span,readOnly))
+  return header+`<div class="gridline weekBody"${layout}>${cells.join('')}${buttons.join('')}</div>`
 }
-function card(e,{col,from,to}){
-  const cls=e.pending||e.changed?4:kinds.indexOf(e.kind)
-  const desc=`${e.title} · ${e.kind} · ${e.date} ${range(e)} ${e.place}${e.focus?' · '+e.focus:''}`
-  return btn(e.pending?'focus':'edit',`<b>${e.deleted?'待删除 · ':''}${esc(e.title)}</b><span>${range(e)}</span>
-    ${e.place?`<small>${icon('pin',12)}<span>${esc(e.place)}</span></small>`:e.focus?`<small><span>${esc(e.focus)}</span></small>`:''}`,
-    `event k${cls} ${e.pending?'pending':''} ${e.deleted?'strike':''}`,
-    `data-id="${esc(e.id)}" style="grid-column:${col};grid-row:${from} / ${to}" title="${esc(desc)}"`)
+function card(e,{col,from,to},readOnly){
+  const cls=e.mark||e.pending||e.changed?4:kinds.indexOf(e.kind)
+  const desc=[e.mark?.label,e.title,e.kind,e.date+' '+range(e),e.place,e.focus].filter(Boolean).join(' · ')
+  const attrs=`style="grid-column:${col};grid-row:${from} / ${to}" title="${esc(desc)}"`
+  const content=`<b>${e.deleted?'待删除 · ':''}${esc(e.title)}</b><span>${range(e)}</span>
+    ${e.place?`<small>${icon('pin',12)}<span>${esc(e.place)}</span></small>`:e.focus?`<small><span>${esc(e.focus)}</span></small>`:''}`
+  if(readOnly){
+    const tag=e.mark?`<strong>${esc(e.mark.label)}</strong>`:''
+    return `<div class="event k${cls} ${e.mark?.before?'former':''}" ${e.mark?`data-mark="${e.mark.index}"`:''} ${attrs}>${tag}${content}</div>`
+  }
+  return btn(e.pending?'focus':'edit',content,`event k${cls} ${e.pending?'pending':''} ${e.deleted?'strike':''}`,
+    `data-id="${esc(e.id)}" ${attrs}`)
 }
 
 export function show(title,body,footer='',wide=false){

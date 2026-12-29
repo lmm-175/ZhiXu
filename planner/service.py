@@ -239,7 +239,7 @@ class Store:
                 if plan.get(field):
                     trial["agent"][field] = plan[field]
             snapshot = dict(context=doc["context"],events=before,task=t,turns=doc["turns"],
-                            start=term["start"],weeks=term["weeks"],prefs=term["prefs"])
+                            start=term["start"],weeks=term["weeks"],slots=term["slots"],prefs=term["prefs"])
             db.execute("INSERT INTO trials VALUES (?,?,?,?)",
                        (key,term["id"],encode(trial),encode(snapshot)))
 
@@ -248,6 +248,16 @@ class Store:
             row = db.execute("SELECT summary,snapshot FROM trials WHERE id=? AND term=?", (key,term)).fetchone()
         check(row,"没有该次实验")
         return json.loads(row[0]),json.loads(row[1])
+
+    def trial_calendar(self, term, key):
+        """按需读取实验前的课表，不向页面返回对话和模型上下文。"""
+        _, snap = self.trial(term, key)
+        events = snap.get("events")
+        # CSV 导入的模拟记录用空数组占位。真实实验的空课表必须保留。
+        if not events and "sourceRows" in snap:
+            events = None
+        return dict(events=events, start=snap.get("start"), slots=snap.get("slots"),
+                    old=snap.get("task", {}).get("old"))
 
     def experiment(self,term,op,data):
         trial,snap = self.trial(term["id"],data["id"])

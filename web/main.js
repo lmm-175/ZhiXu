@@ -1,5 +1,6 @@
-import {$,icon,esc,pad,local,today,plus,delta,hm,min,kinds,labels,opts,btn,time,short,modal,show,foot,toast,error,api,readCSV,initUI,calendarBody} from './ui.js'
+import {$,icon,esc,pad,local,today,plus,delta,hm,min,kinds,labels,opts,btn,time,short,modal,show,foot,toast,error,api,readCSV,initUI,calendarGrid} from './ui.js'
 import {prompts,welcome,question,answers,preview,pendingEvents,previewRows,confirmLabel,linkedChanges} from './assistant.js'
+import {groups,openTrialCalendar} from './trial.js'
 
 initUI()
 
@@ -60,12 +61,7 @@ function renderCalendar(){
   if(draft&&!composing){
     rows=previewRows(rows,draft,choice).filter(e=>inWeek(e.date))
   }
-  const days=Array.from({length:7},(_,i)=>plus(week,i))
-  const header=`<div class="gridline days"><div class="corner">时间</div>${days.map((d,i)=>{
-    const m=Number(d.slice(5,7))
-    return `<div class="day ${today()===d?'now':''}" title="${d}"><span>周${'一二三四五六日'[i]}${m!==month?' · '+m+'月':''}</span><strong>${d.slice(8)}</strong></div>`
-  }).join('')}</div>`
-  $('#grid').innerHTML=header+calendarBody(t.slots,days,rows,today())
+  $('#grid').innerHTML=calendarGrid(week,t.slots,rows)
   const status=$('#status')
   const preview=composing?null:draft?.plans[choice]
   status.className=preview?'pendingBar':highlights.length||accepted?'savedBar':''
@@ -73,7 +69,7 @@ function renderCalendar(){
   const progress=preview && visible<preview.rows.length?` · 本周 ${visible} / 共 ${preview.rows.length} 段`:''
   status.innerHTML=preview?`<span>${icon('spark',16)}预览中 · ${esc(preview.name)}${progress}</span>${btn('reject','不改动')}${btn('confirm',confirmLabel(preview),'primary compact')}`:
     accepted?`<span>${icon('check',16)}改动已保存</span>${btn('trials','评价本次体验','tint compact')}${btn('unmark','结束标记')}`:''
-  const marked=document.querySelectorAll('.event.k4')
+  const marked=$('#grid').querySelectorAll('.event.k4')
   if(marked.length){
     const rects=Array.from(marked,e=>e.getBoundingClientRect())
     const top=Math.min(...rects.map(r=>r.top))
@@ -228,12 +224,12 @@ function trials(id){
   const r=all.find(x=>x.id===id)||all[0]
   trialId=r.id
   const fmtScore=v=>v==null?'—':v+'%'
-  const groups=[['manual','传统 Excel'],['direct','大模型直出'],['agent','交互式智能体']]
   const table=groups.map(([k,n])=>{
     const g=r[k]
     return `<tr><td>${n}</td>${g?`<td>${g.rounds}</td><td>${g.edits}</td><td>${fmtScore(g.score.hard)}</td><td>${fmtScore(g.score.soft)}</td>`:'<td colspan="4">未测</td>'}</tr>`
   }).join('')
-  show('效果评估',`<select id="trial" aria-label="选择实验">${all.map(x=>`<option value="${x.id}" ${r.id===x.id?'selected':''}>${x.created.replace('T',' ')} · ${esc(x.title)} · ${esc(x.plan)}</option>`).join('')}</select>
+  show('效果评估',`<div class="trialPick"><select id="trial" aria-label="选择实验">${all.map(x=>`<option value="${esc(x.id)}" ${r.id===x.id?'selected':''}>${esc(x.created.replace('T',' '))} · ${esc(x.title)} · ${esc(x.plan)}</option>`).join('')}</select>
+    ${btn('trialCalendar',icon('calendar',16)+'在课表中查看','tint')}</div>
     <p class="note">${esc(r.request)}</p>
     ${r.scoringVersion===2?'':'<p class="note">历史实验使用旧版评分，新增对照使用新版评分。含联动操作的结果请分开分析。</p>'}
     <div class="scrollTable"><table><thead><tr><th>实验组</th><th>交互轮次</th><th>修改次数</th><th>硬约束满足率</th><th>软偏好匹配度</th></tr></thead><tbody>${table}</tbody></table></div>
@@ -421,6 +417,7 @@ async function act(b){
     }
     case 'unmark':highlights=[];accepted=null;renderCalendar();break
     case 'trials':trials(accepted);break
+    case 'trialCalendar':await openTrialCalendar(b,t,state.trials.find(r=>r.id===trialId));break
     case 'manual':manual();break
     case 'backTrial':trials(trialId);break
     case 'direct':

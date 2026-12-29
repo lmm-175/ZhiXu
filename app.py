@@ -12,7 +12,7 @@ from urllib.parse import urlsplit, parse_qs, quote
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent
-APP_INFO = {"app":"zhixu-planner", "version":10}
+APP_INFO = {"app":"zhixu-planner", "version":11}
 sys.path.insert(0,str(ROOT/".deps"))
 from planner.domain import Problem, check, bounds, iso
 from planner.service import Store, encode
@@ -20,7 +20,7 @@ from planner.transfer import pdf_bytes, dump_csv
 
 STATIC = {"/":("index.html","text/html"),"/style.css":("style.css","text/css"),
           "/main.js":("main.js","text/javascript"),"/ui.js":("ui.js","text/javascript"),
-          "/assistant.js":("assistant.js","text/javascript"),
+          "/assistant.js":("assistant.js","text/javascript"),"/trial.js":("trial.js","text/javascript"),
           "/helper.svg":("helper.svg","image/svg+xml"),"/logo.svg":("logo.svg","image/svg+xml")}
 
 
@@ -67,6 +67,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(APP_INFO)
         if path=="/api/state":
             return self.send(store.state(q.get("term")))
+        if path=="/api/trial-calendar":
+            return self.send(store.trial_calendar(q["term"],q["id"]))
         if path=="/api/template":
             term,_ = store.term(q["term"])
             row = dict(title="课程名称",date=term["start"],start=480,end=580,kind="课程",place="教学楼 101")

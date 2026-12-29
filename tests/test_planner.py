@@ -179,6 +179,10 @@ class Workflow(TestCase):
         key=reply["draft"]
         saved=self.request("confirm",draft=key,choice=0)
         trial=saved["trials"][0]
+        self.assertEqual(self.store.trial_calendar(self.key,key),
+                         dict(events=[],start=self.week,slots=saved["term"]["slots"],old=None))
+        with self.assertRaisesRegex(Problem,"没有该次实验"):
+            self.store.trial_calendar("another-term",key)
         self.assertEqual(trial["agent"]["rounds"],2)
         self.assertEqual(trial["agent"]["edits"],1)
         self.assertNotIn("direct",trial)
@@ -198,6 +202,19 @@ class Workflow(TestCase):
         report=self.store.report(self.key).decode("utf-8-sig")
         for word in ["Excel","大模型直出","交互式智能体","方便"]:
             self.assertIn(word,report)
+
+    def test_trial_calendar_legacy_snapshots(self):
+        old=dict(id="a",title="原课程",date=self.week,start=480,end=570,kind="课程",place="")
+        legacy=dict(events=[old],task=dict(old=old),context={"示例":"不应返回"},turns=[])
+        imported=dict(events=[],sourceRows=[{"场景编号":"001"}])
+        with self.store.db() as db:
+            for key,snapshot in [("legacy",legacy),("csv",imported)]:
+                db.execute("INSERT INTO trials VALUES (?,?,?,?)",
+                           (key,self.key,"{}",json.dumps(snapshot)))
+        self.assertEqual(self.store.trial_calendar(self.key,"legacy"),
+                         dict(events=[old],old=old,start=None,slots=None))
+        self.assertIsNone(self.store.trial_calendar(self.key,"csv")["events"])
+        self.assertEqual(self.store.term(self.key),(self.state["term"],0))
 
     @patch.object(deepseek,"complete")
     def test_followup_references_selected_plan(self,model):
