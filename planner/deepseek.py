@@ -146,7 +146,8 @@ def study_windows(term, monday, now):
 def context(term, monday, now=None):
     a,b = bounds(term)
     now = now or datetime.now()
-    return {"当前时间":now.isoformat(timespec="minutes"),
+    extra = {"全局软偏好":"主任务每段均尽量保留设置的休息间隔，避开12:00至13:00午休，在08:30至21:30内完成，尽量选择当天全部日程合计不超过360分钟的日期。均非硬性条件。"} if term["prefs"].get("wellbeing") else {}
+    return {**extra,"当前时间":now.isoformat(timespec="minutes"),
             "所选周一":str(monday), "学期":[str(a),str(b)], "设置":term["prefs"],
             "教学周的周一":{str(i+1):str(a+timedelta(weeks=i)) for i in range(term["weeks"])},
             "节次":[[hm(a),hm(b)] for a,b in term["slots"]],

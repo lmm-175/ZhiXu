@@ -83,6 +83,7 @@ def validate_prefs(p):
     hi = number(p.get("late"), 0, 1439, "最晚结束时间")
     check(lo < hi, "最晚结束时间必须晚于开始时间")
     return dict(early=lo, late=hi, period=p["period"],
+                **({"wellbeing":True} if p.get("wellbeing") is True else {}),
                 limit=number(p.get("limit"), 15, 1440, "每天学习上限"),
                 rest=number(p.get("rest"), 0, 180, "休息间隔"))
 

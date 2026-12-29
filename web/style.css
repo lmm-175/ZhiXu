@@ -201,6 +201,26 @@ input[type=checkbox]{width:17px;height:17px;flex:none;accent-color:var(--accent)
 .firstTrial svg{color:var(--accent)}
 .firstTrial h3{margin:12px 0}
 .trialPick{display:flex;gap:10px}
+dialog.wide:has(.batchIntro){width:min(870px,96vw)}
+.batchPick,.batchIntro{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.batchPick select:first-child{flex:1.4}
+.batchPick select+select{flex:1}
+.batchIntro span{color:var(--accent);font-size:13px}
+.dBody:has(.batchIntro){gap:12px}
+.dBody:has(.batchIntro) .trialPick{padding-top:15px;border-top:1px solid var(--line)}
+.dBody:has(.batchIntro) td,.dBody:has(.batchIntro) th{padding:9px 8px;font-variant-numeric:tabular-nums}
+.dBody:has(.batchIntro) tr:last-child td{font-weight:600}
+.dBody:has(.batchIntro) details h4{margin:14px 0 5px;border-top:1px solid var(--line);padding-top:10px}
+.dBody:has(.batchIntro) details p{line-height:1.65}
+.evalTrace{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.evalTrace p{margin:4px 0}
+.evalTrace .plan{margin:3px 0 8px 18px;padding:0;font-size:13px;list-style:disc}
+@media(max-width:600px){
+  .batchIntro,.batchPick{flex-wrap:wrap;gap:6px}
+  .batchPick select:first-child,.batchPick select+select{flex:1 1 100%}
+  .dBody:has(.batchIntro) th,.dBody:has(.batchIntro) td{font-size:12px;padding:8px 6px}
+  .dBody:has(.batchIntro) tr>:first-child{position:sticky;left:0;background:white;box-shadow:1px 0 var(--line)}
+}
 #trialCalendar{width:min(1500px,96vw);height:92dvh;max-width:96vw}
 #trialCalendar[open]{display:flex;flex-direction:column}
 #trialCalendar .dHead>div{margin-right:auto}

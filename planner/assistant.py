@@ -295,6 +295,7 @@ class Assistant:
                 raw = intent.reconcile(reply,self.turns,self.prior)
             raw = dialogue.normalize(raw,self.turns)
             raw = intent.reconcile_buffer(self.term,raw,self.text,self.prior)
+            raw = intent.explicit_limits(self.term,raw,self.text)
             self.doc["raw"] = raw
         question = str(self.reply.get("question") or "").strip()[:1500]
         proposals = self.reply.get("proposals")

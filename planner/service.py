@@ -69,8 +69,11 @@ class Store:
         t, rev = self.term(key)
         with self.db() as db:
             terms = [json.loads(x[0]) for x in db.execute("SELECT doc FROM terms ORDER BY id DESC")]
-            trials = [json.loads(x[0]) for x in db.execute(
-                "SELECT summary FROM trials WHERE term=? ORDER BY rowid DESC LIMIT 100",(t["id"],))]
+            trials = [json.loads(x[0]) for x in db.execute("""
+                SELECT summary FROM trials WHERE term=? AND
+                (json_extract(summary,'$.evaluation.version')=4
+                 OR json_extract(summary,'$.evaluation.batch') IS NULL)
+                ORDER BY rowid DESC""",(t["id"],))]
         return dict(term=t,rev=rev,terms=[dict(id=s["id"], name=s["name"], start=s["start"],
                      weeks=s["weeks"],sample=s.get("sample",False)) for s in terms],
                     ready=bool(deepseek.read_key()), trials=trials, learned=learned(t))
@@ -300,20 +303,24 @@ class Store:
                 "SELECT summary FROM trials WHERE term=? ORDER BY rowid DESC",(term,))]
         lines = []
         for t in trials:
-            if batch is not None and t.get("evaluation",{}).get("batch") != batch:
+            evaluation = t.get("evaluation", {})
+            if evaluation.get("version") != 4:
                 continue
-            for k,label in [("manual","Excel 录入"),("direct","大模型直出"),("agent","交互式智能体")]:
-                if k not in t:
+            if batch is not None and evaluation.get("batch") != batch:
+                continue
+            for key, label in [("manual","Excel 人工编辑"),("direct","DeepSeek 直出（实测）"),
+                               ("agent","知序智能体（实测）")]:
+                result = t.get(key)
+                if not result:
                     continue
-                r = t[k]
-                sc = r["score"]
-                f = t.get("feedback",{}) if k=="agent" else {}
-                lines.append([t["id"],t["created"],term,t["request"],t["title"],label,r["rounds"],r["edits"],
-                     sc["hard"],sc["soft"],"、".join(sc["failed"]),f.get("stars"),f.get("note"),
-                     t["plan"] if k=="agent" else "",r.get("model",t["model"] if k!="manual" else ""),
-                     " | ".join(map(describe,r["rows"])),t["rules"],describe_changes(linked(r)),
-                     r.get("scoringVersion",t.get("scoringVersion",1)),r.get("mode",""),
-                     r.get("status",""),t.get("evaluation",{}).get("batch","")])
-        return csv_bytes(["实验编号","时间","学期","原始请求","任务","组别","交互轮次","修改次数",
-                    "硬约束满足率(%)","软偏好匹配度(%)","未满足","智能体满意度","反馈","选用方案","模型",
-                    "提交日程","评判标准","联动操作","评分版本","执行方式","提交状态","评估批次"],lines)
+                score = result["score"]
+                source = result.get("source") or ("Excel 人工编辑" if key=="manual" else "实测")
+                note = result.get("note") or result.get("error") or "、".join(score.get("failed",[]))
+                lines.append([t["id"], evaluation.get("task",""), evaluation.get("family",""),
+                              t["request"], t["title"], label, "是" if result.get("firstPass") else "否",
+                              score.get("hard"), score.get("soft"), result.get("rounds"),
+                              result.get("stepsCount"), source,
+                              "人工编辑" if key=="manual" else result.get("model") or t.get("model",""),
+                              note])
+        return csv_bytes(["实验编号","任务编号","场景类型","原始请求","任务","组别","首案可用",
+                          "硬约束(%)","软偏好(%)","交互轮次","步骤","数据来源","模型","备注"],lines)

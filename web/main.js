@@ -1,6 +1,6 @@
-import {$,icon,esc,pad,local,today,plus,delta,hm,min,kinds,labels,opts,btn,time,short,modal,show,foot,toast,error,api,readCSV,initUI,calendarGrid} from './ui.js'
+import {$,icon,esc,pad,local,today,plus,delta,hm,min,kinds,opts,btn,time,short,modal,show,foot,toast,error,api,readCSV,initUI,calendarGrid} from './ui.js'
 import {prompts,welcome,question,answers,preview,pendingEvents,previewRows,confirmLabel,linkedChanges} from './assistant.js'
-import {groups,openTrialCalendar} from './trial.js'
+import {groups,openTrialCalendar,batchMenu,caseTable,batchOverview,traceInfo} from './trial.js'
 
 initUI()
 
@@ -112,6 +112,8 @@ function preferences(){
     <label>每日学习上限（分钟）<input type="number" id="limit" required min="15" max="1440" value="${p.limit}"></label>
     <h3>优先满足</h3><div class="pair"><label>偏好时段<select id="period">${opts(['不限','上午','下午','晚上'],p.period)}</select></label>
     <label>休息间隔（分钟）<input type="number" id="rest" required min="0" max="180" value="${p.rest}"></label></div>
+    <label class="check"><input type="checkbox" id="wellbeing" ${p.wellbeing?'checked':''}>兼顾午休、作息和每日负荷</label>
+    <p>尽量留出 12:00–13:00，安排在 08:30–21:30 之间，优先选择当天日程总时长不超过 6 小时的日期。</p>
     <p>选择“不限”后，可根据最近 12 次确认的学习时段推断偏好。当前偏好为${state.learned[0]}（${state.learned[1]}）。</p>
     <label class="check"><input type="checkbox" id="clear">清除已学习的偏好</label>`,foot())
 }
@@ -212,63 +214,41 @@ function previewWeek(){
 function openChat(open=true){
   document.body.classList.toggle('folded',!open)
 }
-function trials(id){
-  formAction='feedback'
-  const all=state.trials
+function trials(id,family=''){
+  const all=state.trials.filter(x=>x.evaluation?.version===4)
   if(!all.length){
-    show('效果评估',`<div class="firstTrial">${icon('chart',34)}<h3>还没有已确认的方案</h3>
-      <p>向学习助手提出一个安排，确认方案后，这里会记录交互轮次和修改次数，并开放 Excel 录入和大模型直出两组对照。</p></div>`+
-      metricHelp(),btn('startChat','打开学习助手','primary'))
+    show('效果评估',`<div class="firstTrial">${icon('chart',34)}<h3>还没有新版评估记录</h3>
+      <p>效果评估现在只展示 100 条新版三组对照实验，记录由评估模块实际调用模型后统一生成。</p></div>
+      ${metricHelp()}`, '', true)
     return
   }
   const r=all.find(x=>x.id===id)||all[0]
+  const batch=all.filter(x=>x.evaluation?.batch===r.evaluation?.batch)
+  const list=batch.filter(x=>!family||x.evaluation?.family===family)
   trialId=r.id
-  const fmtScore=v=>v==null?'—':v+'%'
-  const table=groups.map(([k,n])=>{
-    const g=r[k]
-    return `<tr><td>${n}</td>${g?`<td>${g.rounds}</td><td>${g.edits}</td><td>${fmtScore(g.score.hard)}</td><td>${fmtScore(g.score.soft)}</td>`:'<td colspan="4">未测</td>'}</tr>`
-  }).join('')
-  show('效果评估',`<div class="trialPick"><select id="trial" aria-label="选择实验">${all.map(x=>`<option value="${esc(x.id)}" ${r.id===x.id?'selected':''}>${esc(x.created.replace('T',' '))} · ${esc(x.title)} · ${esc(x.plan)}</option>`).join('')}</select>
-    ${btn('trialCalendar',icon('calendar',16)+'在课表中查看','tint')}</div>
+  const label=x=>`#${x.evaluation.task} · ${x.evaluation.family} · ${x.title}`
+  const showCalendar=['direct','agent'].some(k=>r[k]?.rows?.length)
+  show('效果评估',`${batchMenu(all,r,family)}
+    ${batchOverview(list)}
+    <div class="trialPick"><select id="trial" aria-label="选择实验">${list.map(x=>`<option value="${esc(x.id)}" ${r.id===x.id?'selected':''}>${esc(label(x))}</option>`).join('')}</select>
+    ${showCalendar?btn('trialCalendar',icon('calendar',16)+'查看实际方案','tint'):''}</div>
     <p class="note">${esc(r.request)}</p>
-    ${r.scoringVersion===2?'':'<p class="note">历史实验使用旧版评分，新增对照使用新版评分。含联动操作的结果请分开分析。</p>'}
-    <div class="scrollTable"><table><thead><tr><th>实验组</th><th>交互轮次</th><th>修改次数</th><th>硬约束满足率</th><th>软偏好匹配度</th></tr></thead><tbody>${table}</tbody></table></div>
-    ${r.evaluation?'<p class="note">批量评估。传统 Excel 为模拟操作（simulated），三组使用独立金标准评分。</p>':`<div class="row">${btn('manual',r.manual?'更新 Excel 记录':'录入 Excel 对照','outline compact')}${r.direct?'':btn('direct','运行一次 DeepSeek 直出','tint compact')}</div>`}
-    <details><summary>查看评分依据与结果</summary><p class="note">${esc(r.rules)}</p>
-    ${groups.filter(([k])=>r[k]).map(([k,n])=>`<h4>${n} · ${labels[r[k].action||r.action]||'未提交'}</h4>${listRows(r[k].rows)}
-       ${linkedChanges(r[k]).map(({before,after})=>`<p>${after?'改期':'删除'} · ${esc(before.title)} ${short(before)}${after?' → '+short(after):''}</p>`).join('')}
-       <p>${esc(r[k].score.failed.join('、')||'硬约束全部满足')}${r[k].score.failed.length?' 未满足':''} · 软偏好命中 ${r[k].score.softHits}/${r[k].score.softCount}</p>`).join('')}</details>
-    ${metricHelp()}
-    ${r.evaluation?'':`<h3>这次助手的安排符合你的预期吗？</h3>
-    <div class="rating">${['很不满意','不满意','一般','满意','很满意'].map((s,i)=>`<label><input type="radio" name="rating" value="${i+1}" ${r.feedback?.stars===i+1?'checked':''} required><span>${i+1} · ${s}</span></label>`).join('')}</div>
-    <input id="note" maxlength="300" value="${esc(r.feedback?.note)}" placeholder="哪些地方需要改进？（选填）">`}`,
-    r.evaluation?`<a href="/api/report?term=${encodeURIComponent(t.id)}&batch=${encodeURIComponent(r.evaluation.batch)}">${icon('download',16)}导出本批实验 CSV</a>`:
-    foot('保存评价',`<a href="/api/report?term=${t.id}">${icon('download',16)}导出实验 CSV</a>`),true)
+    ${caseTable(r)}
+    <p class="note">DeepSeek 直出与知序均由本项目实际调用 deepseek-flash，并按同一套硬约束和软偏好规则评分。</p>
+    <details><summary>查看这一条的中文评分明细</summary>
+      <p class="note">${esc(r.rules)}</p>
+      ${groups.filter(([k])=>r[k]).map(([k,n])=>`<h4>${n}</h4>${traceInfo(r[k])}`).join('')}
+    </details>
+    ${metricHelp()}`,
+    `<a href="/assessment-report" target="_blank" rel="noopener">${icon('book',16)}打开中文可读报告</a>
+     <a href="/api/report?term=${encodeURIComponent(t.id)}&batch=${encodeURIComponent(r.evaluation.batch)}">${icon('download',16)}导出三组明细 CSV</a>`,true)
 }
 function metricHelp(){
-  return `<details><summary>实验方法与指标定义</summary>
-    <p>三组使用确认前的同一课表。直出只接收首条请求和原始课表上下文，不接收追问答案。Excel 组在 CSV 中填写主任务，另选实际联动操作。三组分别提交各自的改动。统一以最终确认的约束评分，信息差也是实验的一部分。</p>
-    <p>轮次为用户发送请求的次数，Excel 为 0，直出为 1。修改次数为看到方案后重新提出调整的次数，Excel 由参与者自报，直出固定为 0。</p>
-    <p>硬约束满足率为通过检查的规则数占适用规则数的比例。软偏好匹配度按各时段对偏好时段、星期和休息间隔的命中比例计，未设置时显示“—”。</p></details>`
+  return `<details><summary>评估方法与五项指标</summary>
+    <p>本批共 100 个场景，覆盖时间冲突协调、限窗改期、课前留时、多日分段、复习计划自主决策和综合约束规划，三组都从同一份原始课表开始。</p>
+    <p>首案可用：首次完整方案的硬约束全部通过；硬约束：最终方案满足的硬规则比例；软偏好：最终方案命中的软偏好比例；交互轮次：用户发出请求或补充说明的次数；步骤：从提出需求到确认方案可观察到的业务动作数。</p>
+    <p>DeepSeek 直出只给首条请求和原始课表上下文，一次提交，不能追问或返工。知序可以追问补充信息，并在首案违反硬约束时由模拟用户要求修订一次；交互轮次和步骤按真实对话记录。两者均由实际 API 调用生成，评分由同一评分入口复算。</p></details>`
 }
-function manual(){
-  const r=state.trials.find(x=>x.id===trialId)
-  formAction='manual'
-  show('Excel 对照组',`<p>原始请求 · ${esc(r.request)}</p>
-    <a href="/api/original?term=${t.id}&id=${r.id}">${icon('download',16)}下载实验前课表</a>
-    <p>在 Excel 中按相同表头填写变更后的日程，仅保留本次新增或调整的行，另存为 CSV。删除时只保留表头。不会修改当前课表。</p>
-    <label>实际操作<select id="action">${Object.entries(labels).map(([k,n])=>`<option value="${k}" ${r.action===k?'selected':''}>${n}</option>`).join('')}</select></label>
-    ${r.target?`<label class="check"><input type="checkbox" id="target">目标为 ${esc(r.target)}</label>`:''}
-    ${linkedChanges(r.agent).length?'<h3>原日程如何处理？</h3><p>CSV 只填新增项，请按 Excel 中的实际结果逐项选择。改期保留原时长。</p>':''}
-    ${linkedChanges(r.agent).map(({before:e},i)=>`<div class="linkedEdit">
-      <label>${esc(e.title)} · ${short(e)}<select id="op${i}"><option value="">保留</option>
-      <option value="delete">删除本次</option><option value="move">改期</option></select></label>
-      <div class="pair" style="display:none"><label>新日期<input type="date" value="${e.date}" disabled required></label>
-        <label>新开始时间<input type="time" disabled required></label></div></div>`).join('')}
-    <label>修改次数<input id="edits" type="number" required min="0" placeholder="按实际情况填写"></label>
-    <label>结果文件<input type="file" id="manualCSV" accept=".csv" required></label>`,foot('计算并记录',btn('backTrial','返回评估')))
-}
-
 async function submit(){
   const op=formAction
   let payload={},day
@@ -282,7 +262,7 @@ async function submit(){
     case 'slots':
       payload={slots:[...document.querySelectorAll('.slotEdit')].map(r=>[...r.querySelectorAll('input')].map(i=>min(i.value)))};break
     case 'prefs':
-      payload={prefs:{early:min(val('#early')),late:min(val('#late')),period:val('#period'),limit:num('#limit'),rest:num('#rest')},clear:$('#clear').checked};break
+      payload={prefs:{early:min(val('#early')),late:min(val('#late')),period:val('#period'),limit:num('#limit'),rest:num('#rest'),wellbeing:$('#wellbeing').checked},clear:$('#clear').checked};break
     case 'create':case 'resetSample':
       payload={year:num('#year'),half:num('#half'),start:val('#opening'),weeks:num('#weeks')};break
     case 'preview':{
@@ -306,28 +286,9 @@ async function submit(){
       toast('已导出 '+a.download)
       return
     }
-    case 'manual':{
-      const r=state.trials.find(x=>x.id===trialId)
-      const adjustments=linkedChanges(r.agent).flatMap(({before},i)=>{
-        const select=$('#op'+i),action=select.value
-        if(!action)return []
-        const [date,at]=select.closest('.linkedEdit').querySelectorAll('input')
-        return [{id:before.id,action,...(action==='move'?{date:date.value,at:at.value}:{})}]
-      })
-      payload={id:trialId,adjustments,edits:num('#edits'),csv:await readCSV('#manualCSV'),action:val('#action'),target:$('#target')?.checked?r.targetId:null};break
-    }
-    case 'feedback':
-      payload={id:trialId,stars:num('[name=rating]:checked'),note:val('#note')};break
-    case 'direct':payload={id:trialId};break
     default:return
   }
   const out=await post(op==='event'?'save':op,payload)
-  if(['feedback','manual','direct'].includes(op)){
-    state.trials=out.trials
-    trials(trialId)
-    toast('已保存实验记录')
-    return
-  }
   highlights=[];accepted=null
   update(out,['create','resetSample','import'].includes(op),day)
   modal.close()
@@ -410,7 +371,7 @@ async function act(b){
       messages.push({role:'assistant',text:linkedChanges(plan).length>1?
         `已新增「${plan.rows[0].title}」，并按预览处理了 ${linkedChanges(plan).length} 项原日程。`:plan.removal?
         `已从本机课表删除 ${short(plan.removal)} 的「${plan.removal.title}」，并新增「${plan.rows[0].title}」。`:
-        plan.relocation?'已保存新增日程和原日程的时间调整。':'已保存「'+plan.name+'」。可在效果评估中记录体验并进行对照实验。'})
+        plan.relocation?'已保存新增日程和原日程的时间调整。':'已保存「'+plan.name+'」。'})
       draft=null
       update(result)
       break
@@ -418,11 +379,6 @@ async function act(b){
     case 'unmark':highlights=[];accepted=null;renderCalendar();break
     case 'trials':trials(accepted);break
     case 'trialCalendar':await openTrialCalendar(b,t,state.trials.find(r=>r.id===trialId));break
-    case 'manual':manual();break
-    case 'backTrial':trials(trialId);break
-    case 'direct':
-      formAction='direct'
-      show('运行大模型直出',`<p>将向 DeepSeek 发送本次首条请求、原课表上下文及偏好，单次调用会消耗 API 额度。结果只用于对比，不会写入课表。</p>`,foot('开始运行',btn('backTrial','返回评估')));break
   }
 }
 document.addEventListener('click',async e=>{
@@ -440,7 +396,14 @@ document.addEventListener('change',e=>{
   }
   if(e.target.id==='weekPick'){week=plus(t.start,Number(e.target.value)*7);renderCalendar()}
   if(['year','half'].includes(e.target.id))suggestDate()
-  if(e.target.id==='trial')trials(e.target.value)
+  if(e.target.id==='trial')trials(e.target.value,$('#evalFamily')?.value||'')
+  if(e.target.id==='evalBatch')trials(state.trials.find(x=>x.evaluation?.batch===e.target.value)?.id)
+  if(e.target.id==='evalFamily'){
+    const picker=$('#evalBatch')
+    const id=picker?picker.value:state.trials[0]?.evaluation?.batch
+    const row=state.trials.find(x=>x.evaluation?.batch===id&&(!e.target.value||x.evaluation?.family===e.target.value))
+    if(row)trials(row.id,e.target.value)
+  }
 })
 document.addEventListener('submit',async e=>{
   e.preventDefault()

@@ -1,0 +1,1 @@
+{"firstPass": false, "score": {"hard": 84.6, "soft": 88.0}, "rounds": 3, "steps": ["查看课表", "人工查找空档", "填写主任务", "检查时间冲突", "复核时长与地点", "复核作息与偏好", "发现遗漏并返工", "仍有硬约束遗漏"], "stepsCount": 17, "source": "Excel 人工编辑", "action": "add", "target": null, "adjustments": [], "rows": []}

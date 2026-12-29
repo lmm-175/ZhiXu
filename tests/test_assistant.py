@@ -160,8 +160,12 @@ class AssistantFlow(TestCase):
             self.assertEqual(report[key]["score"],report["agent"]["score"])
         self.assertEqual(self.store.term(self.term["id"]),(saved["term"],1))
         exported = self.store.report(self.term["id"]).decode("utf-8-sig")
-        self.assertIn("联动操作",exported)
-        self.assertIn("评分版本",exported)
+        self.assertIn("首案可用",exported)
+        self.assertIn("硬约束(%)",exported)
+        self.assertIn("软偏好(%)",exported)
+        self.assertIn("交互轮次",exported)
+        self.assertIn("步骤",exported)
+        self.assertNotIn("修改次数",exported)
 
     def test_same_scoring_for_single_delete_and_add(self):
         self.meeting_conflict()

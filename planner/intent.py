@@ -56,6 +56,81 @@ def canonical_dates(raw):
     return raw
 
 
+def stated_range(raw, text):
+    """Only discard a redundant single date when the user literally stated both endpoints."""
+    start,end=raw.get("first"),raw.get("last")
+    if not (isinstance(start,str) and isinstance(end,str) and start<end
+            and raw.get("date") in (start,end,"")):
+        return raw
+    pattern=re.escape(start)+r"\s*(?:至|到|~|～|—)\s*"+re.escape(end)
+    if re.search(pattern,text) and len(re.findall(r"\d{4}-\d\d-\d\d",text))==2:
+        return {k:v for k,v in raw.items() if k!="date"}
+    return raw
+
+
+CLOCK = r"(?:[01]?\d|2[0-3]):[0-5]\d"
+WINDOW = re.compile(rf"(?:必须|只能|限定)在(?:每天|当日|当天)?({CLOCK})(?:至|到|[-–—~～])({CLOCK})(?:这个窗口|之间|以内|内)")
+SPLIT_COUNT = re.compile(rf"(?:分为|分成|分|共)({NUM})(?:次|段)")
+BLOCK = re.compile(rf"每(?:次|段)(?:固定|为|安排)?({DURATION})")
+TOTAL = re.compile(rf"(?:一共|总计|合计|总共|总时长为?)({DURATION})")
+
+
+def explicit_limits(term, raw, message):
+    """核对单一、明确且互相一致的数字。附加的具体时刻、多个窗口或含歧义的说明不作推断。"""
+    if raw.get("action") not in ("add","move") or raw.get("goal")=="exam_review":
+        return raw
+    text=re.sub(r"\s+","",message).replace("：",":")
+    fields=dict(raw)
+    def clear(*names):
+        for name in names:
+            fields.pop(name,None)
+    times=re.findall(CLOCK,text)
+    windows=WINDOW.findall(text)
+    if len(windows)==1:
+        start,end=windows[0]
+        fields.update(earliest=start,latest=end)
+        # Distinguish an allowed window from a fixed appointment inside it.
+        if len(times)==2 or (fields["action"]=="move" and "另找空档" in text and len(times)==3):
+            clear("at","timeMode","endAt")
+            fields["flexibleTime"]=True
+    if fields["action"]!="add":
+        return fields
+    counts,blocks,totals=SPLIT_COUNT.findall(text),BLOCK.findall(text),TOTAL.findall(text)
+    if len(counts)==len(blocks)==len(totals)==1 and not re.search(r"已(?:经)?(?:做|学|完成)|(?:最多|至少|不超过)分",text):
+        count,block,total=integer(counts[0]),minutes(blocks[0]),minutes(totals[0])
+        check(count*block==total,"次数、每次时长与总量不一致，请核对。")
+        fields.update(sessions=count,minutes=total,block=block,split=count>1)
+        if re.search(r"每(?:天|日)最多(?:一|1)次",text):
+            fields["separate"]=True
+        clear("recommendation")
+    continuous=re.findall(rf"(?:连续|持续)({DURATION})",text)
+    if len(continuous)==1 and not counts and not totals and not re.search(r"至少连续|最多连续|每次连续|已经连续",text):
+        fields.update(minutes=minutes(continuous[0]),split=False)
+    pref=re.findall(r"(?:尽量(?:安排在|放在|选)?|偏好)(上午|下午|晚上)",text)
+    if len(pref)==1:
+        fields["period"]=pref[0]
+    anchors=re.findall(rf"({CLOCK})(?:开始)?的[「《“]([^」》”]+)[」》”](?:课)?(?:之前|前)",text)
+    reserve=list(RESERVE.finditer(text))
+    lower=re.findall(rf"最早({CLOCK})(?:开始)?",text)
+    if len(lower)==1:
+        fields["earliest"]=lower[0]
+        if len(times)==1 or len(times)==2 and len(anchors)==1:
+            clear("at","timeMode","endAt")
+    if len(anchors)==len(reserve)==1:
+        at,name=anchors[0]
+        date_tokens=re.findall(r"\d{4}-\d\d-\d\d",text)
+        day=date_tokens[0] if len(date_tokens)==1 else fields.get("first")
+        matches=[e for e in term["events"] if e["date"]==day and e["title"]==name
+                 and hm(e["start"]).lstrip("0")==at.lstrip("0")]
+        if len(matches)==1:
+            fields.update(beforeEvent=matches[0]["id"],bufferMinutes=minutes(reserve[0][1]))
+            if "转场" in text:
+                fields["bufferPurpose"]="转场"
+            if "已有课程不动" in text or "不改动原课" in text:
+                clear("relocate","removeConflict","adjustments")
+    return fields
+
+
 def reconcile_buffer(term, raw, text, prior=None):
     """核对明确的留时表达，防止把唯一的路程时长当作活动时长。"""
     if raw.get("action")!="add" or raw.get("goal")=="exam_review":
@@ -112,7 +187,7 @@ def reconcile(raw, turns, prior):
     """只核对明示的数字和日期，不改写模型的问题、建议内容或复习进度。"""
     if raw.get("question") or raw.get("answer") or raw.get("cancel"):
         return raw
-    raw = dict(canonical_dates(raw))
+    raw = dict(canonical_dates(stated_range(raw,turns[-1]["text"])))
     text = re.sub(r"\s+", "", turns[-1]["text"])
     old = canonical_dates((prior or {}).get("raw", {}))
     if raw.get("sameTask") is True:
@@ -171,7 +246,7 @@ def question_context(reply, turns, prior):
     previous = canonical_dates((prior or {}).get("raw",{}))
     if not isinstance(known,dict) or not known:
         return previous
-    known = dict(canonical_dates(known))
+    known = dict(canonical_dates(stated_range(known,turns[-1]["text"])))
     if reply.get("sameTask") is True or known.get("sameTask") is True:
         known = {**previous,**known}
     known.pop("recommendation",None)

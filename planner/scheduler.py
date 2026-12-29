@@ -244,6 +244,8 @@ def resolve(term, raw, week, now=None):
                 source=source, rest=prefs["rest"], limit=prefs["limit"],
                 today=str(now.date()), clock=now.hour*60+now.minute+int(bool(now.second)),
                 separate=raw.get("separate") is True)
+    if prefs.get("wellbeing"):
+        task["wellbeing"] = True
     if exam:
         task["examWeek"] = (iso(exam)-begin).days//7+1
         task["examTime"] = raw.get("examTime")
@@ -424,6 +426,11 @@ def soft_tests(e, t, others):
         result["偏好星期"] = iso(e["date"]).isoweekday() in t["preferDays"]
     if t["rest"]:
         result["休息间隔"] = gap(e, others) >= t["rest"]
+    if t.get("wellbeing"):
+        result["保留午休"] = e["end"] <= 720 or e["start"] >= 780
+        result["规律作息"] = 510 <= e["start"] and e["end"] <= 1290
+        busy = [x for x in others if x is not e]
+        result["当日负荷"] = load_day(busy)+e["end"]-e["start"] <= 360
     return result
 
 
@@ -431,6 +438,7 @@ def evaluate(t, events, rows, action):
     """三个实验组使用相同的任务、未改动的课表快照和判据。"""
     checks = {"操作正确": t["action"] == action}
     soft = []
+    details = {}
     if t["action"] == "delete":
         checks["移除指定日程"] = len(rows) == 0 and action == "delete"
     else:
@@ -475,11 +483,16 @@ def evaluate(t, events, rows, action):
                     checks["无冲突"] = False
                 if t["block"] and e["end"]-e["start"] != t["block"]:
                     checks["分段要求"] = False
-                soft.extend(soft_tests(e, t, all_rows).values())
+                for name,hit in soft_tests(e, t, all_rows).items():
+                    soft.append(hit)
+                    item = details.setdefault(name,dict(hits=0,count=0))
+                    item["count"] += 1
+                    item["hits"] += int(hit)
     return dict(hard=round(100*sum(checks.values())/len(checks),1),
                 soft=round(100*sum(soft)/len(soft),1) if soft else None,
                 failed=[key for key, val in checks.items() if not val], checks=checks,
-                softCount=len(soft), softHits=sum(soft))
+                softCount=len(soft), softHits=sum(soft),
+                **({"breakdown":details} if t.get("wellbeing") else {}))
 
 
 def candidates(t, fixed, placed, length, style):
@@ -505,6 +518,8 @@ def candidates(t, fixed, placed, length, style):
                 if t["period"] != "不限":
                     start, end = PERIODS[t["period"]]
                     times.update((start, end-length))
+                if t.get("wellbeing"):
+                    times.update((510,720-length,780,1290-length))
                 if t.get("preferredAt") is not None:
                     times.add(min(right,max(cursor,t["preferredAt"])))
                 if t["at"] is not None:
@@ -606,6 +621,8 @@ def summarize(t, *, include_timing=True):
         soft.append("倾向周"+"、".join("一二三四五六日"[d-1] for d in t["preferDays"]))
     if t["rest"]:
         soft.append(("常规" if t.get("reserve") else "")+f"间隔 {t['rest']} 分钟")
+    if t.get("wellbeing"):
+        soft.extend(["避开 12:00–13:00","08:30–21:30 内完成","当天日程合计不超过 360 分钟"])
     return intro+"硬约束："+ "，".join(hard)+"。\n软偏好："+("，".join(soft) or "不限")+"。"
 
 
@@ -717,6 +734,8 @@ def batch_rank(t, style, busy, batch, offset, target_days):
         return deficit, len(batch)-1, 2*load_day(busy)*total+total**2, misses, clock
     # 总量固定时，最小化单日分钟数平方和等价于最小化每日新增时长方差。
     distance = sum((offset-target)**2 for target in target_days[:len(batch)])
+    if t.get("wellbeing"):
+        return misses, 2*load_day(busy)*total+total**2, deficit, distance, clock
     return total**2, distance, deficit, misses, clock
 
 

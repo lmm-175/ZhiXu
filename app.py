@@ -86,10 +86,11 @@ class Handler(BaseHTTPRequestHandler):
                 rows = [r for r in rows if 0 <= (iso(r["date"])-week).days < 7]
             return self.send(dump_csv(rows),"text/csv",filename=term["name"]+".csv")
         if path=="/api/report":
-            return self.send(store.report(q["term"],batch=q.get("batch")),"text/csv",filename="实验记录-"+q["term"]+".csv")
-        if path=="/api/original":
-            _,snap = store.trial(q["term"],q["id"])
-            return self.send(dump_csv(snap["events"]),"text/csv",filename="对照课表.csv")
+            return self.send(store.report(q["term"],batch=q.get("batch")),"text/csv",filename="三组评估明细-"+q["term"]+".csv")
+        if path=="/assessment-report":
+            report = ROOT/"data"/"assessment"/"交付"/"三组评估报告.html"
+            check(report.is_file(),"中文可读报告尚未生成")
+            return self.send(report.read_bytes(),"text/html")
         return self.send({"error":"未找到资源"},status=404)
 
     def do_GET(self):

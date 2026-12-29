@@ -3,6 +3,9 @@
 __pycache__/
 *.pyc
 config.json
-data/
+data/*
+!data/assessment/
+!data/assessment/**
+!data/planner.sqlite3
 tmp/
 *.log

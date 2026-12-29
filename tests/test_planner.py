@@ -200,8 +200,9 @@ class Workflow(TestCase):
         self.request("feedback",id=key,rev=1,stars=4,note="方便")
         self.assertEqual(self.store.term(self.key)[0]["events"],rows)
         report=self.store.report(self.key).decode("utf-8-sig")
-        for word in ["Excel","大模型直出","交互式智能体","方便"]:
+        for word in ["首案可用","硬约束(%)","软偏好(%)","交互轮次","步骤"]:
             self.assertIn(word,report)
+        self.assertNotIn("修改次数",report)
 
     def test_trial_calendar_legacy_snapshots(self):
         old=dict(id="a",title="原课程",date=self.week,start=480,end=570,kind="课程",place="")
