@@ -84,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
                 rows = [r for r in rows if 0 <= (iso(r["date"])-week).days < 7]
             return self.send(dump_csv(rows),"text/csv",filename=term["name"]+".csv")
         if path=="/api/report":
-            return self.send(store.report(q["term"]),"text/csv",filename="实验记录-"+q["term"]+".csv")
+            return self.send(store.report(q["term"],batch=q.get("batch")),"text/csv",filename="实验记录-"+q["term"]+".csv")
         if path=="/api/original":
             _,snap = store.trial(q["term"],q["id"])
             return self.send(dump_csv(snap["events"]),"text/csv",filename="对照课表.csv")

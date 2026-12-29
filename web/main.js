@@ -237,15 +237,16 @@ function trials(id){
     <p class="note">${esc(r.request)}</p>
     ${r.scoringVersion===2?'':'<p class="note">历史实验使用旧版评分，新增对照使用新版评分。含联动操作的结果请分开分析。</p>'}
     <div class="scrollTable"><table><thead><tr><th>实验组</th><th>交互轮次</th><th>修改次数</th><th>硬约束满足率</th><th>软偏好匹配度</th></tr></thead><tbody>${table}</tbody></table></div>
-    <div class="row">${btn('manual',r.manual?'更新 Excel 记录':'录入 Excel 对照','outline compact')}${r.direct?'':btn('direct','运行一次 DeepSeek 直出','tint compact')}</div>
+    ${r.evaluation?'<p class="note">批量评估。传统 Excel 为模拟操作（simulated），三组使用独立金标准评分。</p>':`<div class="row">${btn('manual',r.manual?'更新 Excel 记录':'录入 Excel 对照','outline compact')}${r.direct?'':btn('direct','运行一次 DeepSeek 直出','tint compact')}</div>`}
     <details><summary>查看评分依据与结果</summary><p class="note">${esc(r.rules)}</p>
-    ${groups.filter(([k])=>r[k]).map(([k,n])=>`<h4>${n} · ${labels[r[k].action||r.action]}</h4>${listRows(r[k].rows)}
+    ${groups.filter(([k])=>r[k]).map(([k,n])=>`<h4>${n} · ${labels[r[k].action||r.action]||'未提交'}</h4>${listRows(r[k].rows)}
        ${linkedChanges(r[k]).map(({before,after})=>`<p>${after?'改期':'删除'} · ${esc(before.title)} ${short(before)}${after?' → '+short(after):''}</p>`).join('')}
        <p>${esc(r[k].score.failed.join('、')||'硬约束全部满足')}${r[k].score.failed.length?' 未满足':''} · 软偏好命中 ${r[k].score.softHits}/${r[k].score.softCount}</p>`).join('')}</details>
     ${metricHelp()}
-    <h3>这次助手的安排符合你的预期吗？</h3>
+    ${r.evaluation?'':`<h3>这次助手的安排符合你的预期吗？</h3>
     <div class="rating">${['很不满意','不满意','一般','满意','很满意'].map((s,i)=>`<label><input type="radio" name="rating" value="${i+1}" ${r.feedback?.stars===i+1?'checked':''} required><span>${i+1} · ${s}</span></label>`).join('')}</div>
-    <input id="note" maxlength="300" value="${esc(r.feedback?.note)}" placeholder="哪些地方需要改进？（选填）">`,
+    <input id="note" maxlength="300" value="${esc(r.feedback?.note)}" placeholder="哪些地方需要改进？（选填）">`}`,
+    r.evaluation?`<a href="/api/report?term=${encodeURIComponent(t.id)}&batch=${encodeURIComponent(r.evaluation.batch)}">${icon('download',16)}导出本批实验 CSV</a>`:
     foot('保存评价',`<a href="/api/report?term=${t.id}">${icon('download',16)}导出实验 CSV</a>`),true)
 }
 function metricHelp(){

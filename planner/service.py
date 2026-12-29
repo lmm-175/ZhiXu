@@ -26,10 +26,20 @@ def describe_changes(changes):
                      if c["after"] else "同时删除本次 "+describe(c["before"]) for c in changes)
 
 
+def submission_rows(term, raw):
+    check(isinstance(raw.get("rows"),list) and len(raw["rows"])<=32,"直出结果格式错误")
+    rows = []
+    for e in raw["rows"]:
+        check(isinstance(e,dict), "直出结果格式错误")
+        rows.append(validate_event(term,dict(e,start=minute(e.get("start")),end=minute(e.get("end")))))
+    return rows
+
+
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, *, clock=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
+        self.clock = clock
         with self.db() as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS terms (id TEXT PRIMARY KEY, rev INTEGER, doc TEXT);
@@ -153,7 +163,8 @@ class Store:
         check(supplied[-1]["role"]=="user","请先输入需求")
         turns = prior["turns"]+[supplied[-1]] if prior else supplied
         changes = prior["changes"]+int(bool(prior["plans"])) if prior else number(data.get("changes",0),0,1000,"修改次数")
-        session = Assistant(term,week,datetime.now(),turns,prior,data.get("choice",0),changes)
+        now = self.clock() if self.clock else datetime.now()
+        session = Assistant(term,week,now,turns,prior,data.get("choice",0),changes)
         reply = session.run()
         if reply.get("done"):
             if prior and not reply.get("retain"):
@@ -164,8 +175,9 @@ class Store:
         doc["turns"] = turns+[dict(role="assistant",text=reply["message"])]
         key = uid()
         with self.db() as db:
-            db.execute("DELETE FROM drafts WHERE date(created) < date('now','-1 day')")
-            db.execute("INSERT INTO drafts VALUES (?,?,?,?,?)",(key,term["id"],rev,encode(doc),stamp()))
+            db.execute("DELETE FROM drafts WHERE date(created) < date(?,'-1 day')",(str(now.date()),))
+            created = now.isoformat(timespec="seconds") if self.clock else stamp()
+            db.execute("INSERT INTO drafts VALUES (?,?,?,?,?)",(key,term["id"],rev,encode(doc),created))
             if prior:
                 db.execute("DELETE FROM drafts WHERE id=?",(data["previous"],))
         reply["draft" if doc["plans"] else "pending"] = key
@@ -199,7 +211,7 @@ class Store:
             t = selected_task(doc["tasks"][index],plan)
             before = term["events"]
             changes = linked(plan)
-            now = datetime.now()
+            now = self.clock() if self.clock else datetime.now()
             cutoff = (str(now.date()), now.hour*60+now.minute+int(bool(now.second or now.microsecond)))
             scheduled = plan["rows"]+[c["after"] for c in changes if c["after"]]
             # 不允许预览期间已开课的原项被悄悄删除或移走。主动整理历史记录仍然可用。
@@ -214,7 +226,8 @@ class Store:
             if t["kind"] == "学习安排":
                 term["history"] = (term["history"]+[period_of(e) for e in plan["rows"]])[-12:]
             self.write(db,term,rev)
-            trial = dict(id=key,created=stamp(),title=t["title"],action=t["action"],plan=plan["name"],
+            created = now.isoformat(timespec="seconds") if self.clock else stamp()
+            trial = dict(id=key,created=created,title=t["title"],action=t["action"],plan=plan["name"],
                          request=doc["turns"][0]["text"],rules=summarize(t),
                          target=describe(t["old"]) if t["old"] else "", model=deepseek.MODEL,
                          targetId=target,scoringVersion=2,
@@ -238,6 +251,7 @@ class Store:
 
     def experiment(self,term,op,data):
         trial,snap = self.trial(term["id"],data["id"])
+        check(not trial.get("evaluation"),"批量模拟实验的记录不可编辑。")
         t = snap["task"]
         term = dict(term,start=snap.get("start",term["start"]),weeks=snap.get("weeks",term["weeks"]))
         if op == "feedback":
@@ -248,12 +262,8 @@ class Store:
                 check(not trial.get("direct"),"该次直出已经记录")
                 raw = deepseek.complete(deepseek.DIRECT,dict(snap["context"],原始请求=trial["request"]))
                 action = raw.get("action")
-                check(isinstance(raw.get("rows"),list) and len(raw["rows"])<=32,"直出结果格式错误")
                 target = raw.get("target")
-                rows = []
-                for e in raw["rows"]:
-                    check(isinstance(e,dict), "直出结果格式错误")
-                    rows.append(validate_event(term,dict(e,start=minute(e.get("start")),end=minute(e.get("end")))))
+                rows = submission_rows(term,raw)
                 rounds,edits = 1,0
             else:
                 rows = parse_csv(term,data["csv"],True)
@@ -274,12 +284,14 @@ class Store:
             latest[op] = result
             db.execute("UPDATE trials SET summary=? WHERE id=?", (encode(latest),trial["id"]))
 
-    def report(self,term):
+    def report(self,term,*,batch=None):
         with self.db() as db:
             trials = [json.loads(r[0]) for r in db.execute(
                 "SELECT summary FROM trials WHERE term=? ORDER BY rowid DESC",(term,))]
         lines = []
         for t in trials:
+            if batch is not None and t.get("evaluation",{}).get("batch") != batch:
+                continue
             for k,label in [("manual","Excel 录入"),("direct","大模型直出"),("agent","交互式智能体")]:
                 if k not in t:
                     continue
@@ -288,9 +300,10 @@ class Store:
                 f = t.get("feedback",{}) if k=="agent" else {}
                 lines.append([t["id"],t["created"],term,t["request"],t["title"],label,r["rounds"],r["edits"],
                      sc["hard"],sc["soft"],"、".join(sc["failed"]),f.get("stars"),f.get("note"),
-                     t["plan"] if k=="agent" else "",t["model"] if k!="manual" else "",
+                     t["plan"] if k=="agent" else "",r.get("model",t["model"] if k!="manual" else ""),
                      " | ".join(map(describe,r["rows"])),t["rules"],describe_changes(linked(r)),
-                     r.get("scoringVersion",t.get("scoringVersion",1))])
+                     r.get("scoringVersion",t.get("scoringVersion",1)),r.get("mode",""),
+                     r.get("status",""),t.get("evaluation",{}).get("batch","")])
         return csv_bytes(["实验编号","时间","学期","原始请求","任务","组别","交互轮次","修改次数",
                     "硬约束满足率(%)","软偏好匹配度(%)","未满足","智能体满意度","反馈","选用方案","模型",
-                    "提交日程","评判标准","联动操作","评分版本"],lines)
+                    "提交日程","评判标准","联动操作","评分版本","执行方式","提交状态","评估批次"],lines)
